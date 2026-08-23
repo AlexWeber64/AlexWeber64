@@ -15,8 +15,14 @@ Custom subdomains (like b-j-z-repairz-example-website.alexweber.org) are
 routed to these folders via Cloudflare rules, not via separate Pages
 projects or custom domains — so the Cloudflare API has no clean "count"
 for this. The real source of truth is the folder structure itself, read
-via the GitHub API's Git Trees endpoint (one call, works even on a
-private repo, no pagination headaches).
+via the GitHub API's Git Trees endpoint.
+
+Note: this used to be one recursive tree call, but once the repo passed
+~2,600 site folders the full recursive tree exceeded what GitHub will
+serve in a single response (~100k entries / 7 MB) and the endpoint began
+returning 500s. We only care about two folder levels (city / site), so
+we now fetch the top-level tree and then each city's tree NON-recursively
+— a few dozen tiny calls that work at any repo size.
 
 Auth: reads GH_PAT, GH_OWNER, GH_REPO, GH_BRANCH from environment variables.
 Set GH_PAT as a repo secret — a fine-grained PAT with read-only "Contents"
@@ -27,6 +33,7 @@ import os
 import sys
 import json
 import re
+import time
 import datetime
 import urllib.request
 import urllib.error
@@ -36,40 +43,62 @@ GH_OWNER = os.environ.get("GH_OWNER", "AlexWeber64")
 GH_REPO = os.environ.get("GH_REPO", "final-website-files")
 GH_BRANCH = os.environ.get("GH_BRANCH", "main")
 
-# Matches paths like "Pittsburgh/scott-mechanical-services-example-website"
-# i.e. exactly one city folder deep, ending in "-example-website".
-SITE_FOLDER_RE = re.compile(r"^[^/]+/[^/]+-example-website$")
+# Matches site folder names like "scott-mechanical-services-example-website"
+# (one folder inside a city folder).
+SITE_NAME_RE = re.compile(r"^[^/]+-example-website$")
 
-TREE_URL = (
-    f"https://api.github.com/repos/{GH_OWNER}/{GH_REPO}/git/trees/"
-    f"{GH_BRANCH}?recursive=1"
-)
+API_BASE = f"https://api.github.com/repos/{GH_OWNER}/{GH_REPO}/git/trees"
 
 
-def fetch_tree():
-    req = urllib.request.Request(
-        TREE_URL,
-        headers={
-            "Authorization": f"Bearer {GH_PAT}",
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req) as resp:
-            body = json.loads(resp.read())
-    except urllib.error.HTTPError as e:
-        print(f"GitHub API error: {e.code} {e.read().decode()}", file=sys.stderr)
-        sys.exit(1)
-
-    if body.get("truncated"):
-        print(
-            "Warning: GitHub truncated the tree response (repo is very large). "
-            "Count below may be a undercount.",
-            file=sys.stderr,
+def api_get(url, retries=3):
+    """GET a GitHub API URL with auth, retrying transient 5xx errors."""
+    for attempt in range(1, retries + 1):
+        req = urllib.request.Request(
+            url,
+            headers={
+                "Authorization": f"Bearer {GH_PAT}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
         )
+        try:
+            with urllib.request.urlopen(req) as resp:
+                return json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            body = e.read().decode(errors="replace")
+            if e.code >= 500 and attempt < retries:
+                wait = 2 ** attempt
+                print(
+                    f"GitHub API {e.code} on {url} "
+                    f"(attempt {attempt}/{retries}), retrying in {wait}s...",
+                    file=sys.stderr,
+                )
+                time.sleep(wait)
+                continue
+            print(f"GitHub API error: {e.code} {body} ({url})", file=sys.stderr)
+            sys.exit(1)
 
-    return body.get("tree", [])
+
+def count_site_folders():
+    """Count city/site folders using shallow (non-recursive) tree calls.
+
+    The top-level tree lists city folders; each city's tree lists site
+    folders. This avoids recursive=1, which fails with 500s once the
+    repo's full tree is too large for GitHub to serve.
+    """
+    root = api_get(f"{API_BASE}/{GH_BRANCH}")
+    count = 0
+    for city in root.get("tree", []):
+        if city.get("type") != "tree":
+            continue
+        city_tree = api_get(f"{API_BASE}/{city['sha']}")
+        count += sum(
+            1
+            for item in city_tree.get("tree", [])
+            if item.get("type") == "tree"
+            and SITE_NAME_RE.match(item.get("path", ""))
+        )
+    return count
 
 
 def main():
@@ -77,15 +106,7 @@ def main():
         print("Missing GH_PAT environment variable.", file=sys.stderr)
         sys.exit(1)
 
-    tree = fetch_tree()
-
-    site_folders = [
-        item["path"]
-        for item in tree
-        if item.get("type") == "tree" and SITE_FOLDER_RE.match(item.get("path", ""))
-    ]
-
-    count = len(site_folders)
+    count = count_site_folders()
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
 
     stats = {
