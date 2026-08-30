@@ -1,13 +1,18 @@
 # Alex Weber
 
-Cybersecurity-focused CS student at Northeastern. Currently doing compliance work on the EU Cyber Resilience Act at Matthews International; previously a SOC analyst at RedHelm.
+Cybersecurity-focused CS + Business student at Northeastern. Currently doing CRA/IEC 62443 compliance work at Matthews International; previously a SOC analyst at RedHelm.
 
-Most of what I build lives in private repos: client work, deployment tooling, a few things still rough around the edges, but here's one number that's real and updates on its own:
+Outside of that, I build things, some client-facing, some just for myself.
 
-![live sites deployed](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/AlexWeber64/AlexWeber64/main/stats-badge.json)
+**Security & compliance**
+- Matthews International: IEC 62443-4-1/4-2 and EU Cyber Resilience Act readiness work: compliance backlogs, vulnerability disclosure program design, industrial controller security audits
+- RedHelm Cybersecurity: SOC analyst, Graylog / CrowdStrike / Carbon Black
 
-That's the current count from a deployment pipeline I built: it scrapes local business listings, generates a site per business, and pushes each one live on its own subdomain. The number above is pulled directly from the Cloudflare API and Github tree branch every morning, not hand-typed.
+**Independent builds**
+- Automated web design pipeline: scrapes local business listings, generates and deploys a site per business on its own subdomain via Cloudflare Pages. 3000+ live sites, self-updating stats via the Cloudflare + GitHub Tree API:
+  ![live sites deployed](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/AlexWeber64/AlexWeber64/main/stats-badge.json)
+- Real-time lecture transcription pipeline: Whisper (faster-whisper, int8) running on an Intel Arc iGPU via OpenVINO, 6-10x faster than CPU with no accuracy loss
 
-**Been working with:** Graylog, CrowdStrike, Carbon Black, IEC 62443, Jira, Python, Cloudflare Pages/DNS API
+**Been working with:** Python, Jira, Cloudflare Pages/DNS API, Graylog, CrowdStrike, Carbon Black, IEC 62443
 
-Feel free to reach out: hi@alexweber.org
+Reach out: hi@alexweber.org
